@@ -1,5 +1,23 @@
 # QQAuth for AstrBot
 
+Version 2.2 adds own-account `/账号状态`, emergency `/紧急冻结`,
+`/解除冻结`, one-use `/恢复 <8-digit code>` and server `/查询`.
+Recovery is supported in the original binding group; replies never echo the code.
+The game connection screen supplies codes, with a default 300-second lifetime and
+five incorrect attempts. Optional private recovery requires matching sender identities;
+QQ Official private/group openids may differ.
+
+Independent health polling is off by default. Set `monitor_enabled` and the
+management group's `monitor_session` (`platform_id:GroupMessage:group_id`) for alerts
+covering sustained low TPS/high MSPT, stalled main-thread heartbeats, bridge outages,
+process restarts and recovery. It uses `/qqauth/monitor` with the existing token and
+port. Defaults: poll every 5 seconds, performance duration 60 seconds, outage duration
+15 seconds, repeat cooldown 300 seconds. Stale metrics are unavailable; connection
+failure is not claimed to prove a server crash.
+
+For a QQ Official alert group, enable `monitor_qq_official_group` and use the
+bot's `group_openid` in the session. Allow proactive bot messages in that QQ group.
+
 [简体中文说明](README.zh-CN.md)
 
 This plugin connects QQ Official and OneBot/NapCat group messages in AstrBot to the QQAuth module on your Minecraft server. It handles `/验证`, `/解绑`, and `/改密`. It does not use AstrBot's AI model for verification codes.
@@ -15,8 +33,6 @@ This plugin connects QQ Official and OneBot/NapCat group messages in AstrBot to 
 The bridge port defaults to `12312` and is separate from the Web panel, game and RCON ports. Forward or open that port when connecting from another host. A URL pointing to the Web or RCON port cannot reach this bridge.
 
 Keep QQAuth in `astrbot` mode when AstrBot uses OneBot/NapCat. QQAuth's `onebot` mode connects directly to OneBot without this plugin. QQ Official group and user openids are different from group and QQ numbers; changing adapters does not convert existing bindings.
-
-The Minecraft server can use the official module [QQAuth Support](https://github.com/X-LunarPale/LunarCore-LC/blob/main/module-market/README.md) of [LunarCore](https://github.com/X-LunarPale/LunarCore-LC).
 
 ## Settings
 
@@ -43,3 +59,44 @@ python -B -m unittest discover -s tests -p test_bridge.py -v
 These tests use a local HTTP server, not a real QQ group. Real QQ messages and the Minecraft join flow still need a live check.
 
 Copyright (c) 2026 QQAuth contributors. See [LICENSE](LICENSE).
+
+## Configuration View (2.2.2)
+
+On AstrBot builds supporting plugin views, open **QQAuth 桥接配置** from the plugin's
+details or **Extensions**. The view uses the existing Dashboard login and plugin
+view authorization; it does not open another port.
+
+The page edits the bridge URL, original verification group, all command aliases,
+error reply, Markdown switch, management session and monitoring thresholds.
+The token is write-only: leaving its replacement field empty preserves the current
+value. Management and verification groups are separate settings. Changing the alert
+target preserves the verification group and existing account bindings.
+Saving calls `AstrBotConfig.save_config()` and applies monitoring settings immediately,
+restarting the monitor's observations.
+
+Status includes monitor activity, bridge connectivity, recent polling, available
+TPS/MSPT and notification results. Unsampled, stopped or stale states never display
+old performance metrics. **Send test alert** uses the saved management session and
+the existing plugin `_send_alert()` path, even when monitoring is disabled.
+QQ Official groups must still allow proactive bot messages.
+
+`reply_markdown` defaults to `true` for replies and alerts when supported by the
+message object. Older message objects retain their existing sending behavior.
+
+The host-injected `window.AstrBotPluginView` SDK calls three authenticated APIs under
+`/api/v1/plugins/extensions/astrbot_plugin_qqauth/`:
+
+| Method and Endpoint | Purpose |
+|---|---|
+| `GET status` | Current configuration without the token, plus monitoring state |
+| `POST settings` | Validate and persist existing settings; omitted or empty tokens are preserved |
+| `POST test-alert` | Send a fixed test notification using the saved management session |
+
+From this repository root:
+
+```sh
+python -B -m unittest discover -s tests -p test_bridge.py -v
+```
+
+The configuration view was also checked with a mock host SDK at desktop, tablet
+and mobile widths, including 320px. Browser checks do not send actual QQ messages.
